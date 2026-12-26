@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Family tree</title>
+<style>
+  html, body { margin: 0; height: 100%; }
+  body { display: flex; align-items: center; justify-content: center; background: #f6f5f1; color: #1f1e1c;
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  @media (prefers-color-scheme: dark) { body { background: #141413; color: #efeeea; } }
+  p { margin: 24px; max-width: 30em; text-align: center; }
+</style>
+</head>
+<body>
+<p id="m">Opening the family tree…</p>
+<script>
+(async function () {
+  var M = {"p":{"v":"894bca4aae","n":8},"i":{"v":"2500e32c3b","n":15}};
+  var m = document.getElementById('m');
+  var k = new URLSearchParams(location.search).get('k');
+  if (!k) { m.textContent = 'This page opens only from its full link.'; return; }
+  function bytes(s) { var b = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b; }
+  function b64(u8) { var s = ''; for (var i = 0; i < u8.length; i += 32768) s += String.fromCharCode.apply(null, u8.subarray(i, i + 32768)); return btoa(s); }
+  function fetchAll(p) {
+    return Promise.all(Array.from({ length: p.n }, function (_, i) {
+      return fetch(p.v + '-' + String(i).padStart(2, '0') + '.txt').then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); });
+    })).then(function (a) { return bytes(atob(a.join(''))); });
+  }
+  try {
+    var s = k.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '=';
+    var key = await crypto.subtle.importKey('raw', bytes(atob(s)), 'AES-GCM', false, ['decrypt']);
+    var open = function (all) { return crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.slice(0, 12) }, key, all.slice(12)); };
+    var got = await Promise.all([fetchAll(M.p).then(open), fetchAll(M.i).then(open)]);
+    var html = new TextDecoder().decode(got[0]);
+    var img = new Uint8Array(got[1]), hl = new DataView(img.buffer).getUint32(0);
+    var list = JSON.parse(new TextDecoder().decode(img.subarray(4, 4 + hl))), at = 4 + hl, map = {};
+    list.forEach(function (e) { map[e[0]] = 'data:' + e[1] + ';base64,' + b64(img.subarray(at, at + e[2])); at += e[2]; });
+    html = html.replace('/*IMG*/{}', function () { return JSON.stringify(map); });
+    document.open(); document.write(html); document.close();
+  } catch (e) {
+    m.textContent = 'This link doesn’t open the family tree. It may have been cut short when it was copied.';
+  }
+})();
+</script>
+</body>
+</html>
